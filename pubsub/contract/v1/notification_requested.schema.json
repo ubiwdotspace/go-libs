@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ubiw.space/pubsub/contract/v1/notification_requested.schema.json",
+  "title": "NotificationRequested",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "app_id", "user_ids", "type", "occurred_at"],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "app_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "user_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "type": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$" },
+    "data": { "type": ["object", "null"] },
+    "channels": {
+      "type": ["array", "null"],
+      "uniqueItems": true,
+      "items": { "enum": ["inbox", "push", "email", "realtime"] }
+    },
+    "priority": { "enum": ["", "low", "normal", "high"] },
+    "locale": { "type": "string", "maxLength": 35 },
+    "title": { "type": "string", "maxLength": 200 },
+    "body": { "type": "string", "maxLength": 4000 },
+    "occurred_at": { "type": "string", "format": "date-time" }
+  }
+}

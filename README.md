@@ -1,7 +1,7 @@
 # go-libs
 
 Shared Go libraries for ubiwdotspace services. Go 1.25 or newer is required.
-The module is `github.com/ubiwdotspace/go-libs`; the current release is `v0.1.3`.
+The module is `github.com/ubiwdotspace/go-libs`; the current release is `v0.1.4`.
 
 ## Install
 
@@ -9,7 +9,7 @@ This module is public. Developers, CI, and Docker builds can download it without
 GitHub credentials, SSH forwarding, or `GOPRIVATE` configuration:
 
 ```sh
-go get github.com/ubiwdotspace/go-libs@v0.1.3
+go get github.com/ubiwdotspace/go-libs@v0.1.4
 ```
 
 Use `@latest` to update to the highest compatible release under Go module version
@@ -157,6 +157,25 @@ Only log selected fields. Arbitrary `slog.Any` maps/structs are not recursively
 sanitized. Redaction is a secondary safeguard, not a guarantee that all sensitive
 data can be detected. Keep body/header logging disabled and avoid raw provider
 responses and personal data. Do not repeat the same error at every layer.
+
+## Pubsub client packages
+
+`pubsub/contract/v1` is the wire contract of the shared notification service (the
+`NotificationRequested` event with its JSON Schema, NATS subjects, stream and consumer
+names, and the internal delivery, realtime and DLQ messages). `pubsub/producer` is the
+SDK producer services embed: `Publisher` (JetStream publish with `Nats-Msg-Id`), the
+PostgreSQL `Outbox` (`DDL()` for your own migration, `Enqueue` in the business
+transaction) and the `Relay` that publishes pending rows. The pubsub service itself is a
+private repository and imports these packages from here; its integration tests (they
+need NATS and PostgreSQL) stay there. Importing them adds `nats.go`, `jsonschema` and
+`uuid` to the module manifest, not to binaries that do not import them.
+
+```go
+import (
+    contract "github.com/ubiwdotspace/go-libs/pubsub/contract/v1"
+    "github.com/ubiwdotspace/go-libs/pubsub/producer"
+)
+```
 
 ## Verify and release
 
