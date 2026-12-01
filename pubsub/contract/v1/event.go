@@ -33,7 +33,6 @@ const (
 
 // Limits enforced by Validate and by the JSON schema.
 const (
-	MaxUserIDs      = 1000
 	MaxIdentifier   = 128
 	MaxTitleLength  = 200
 	MaxBodyLength   = 4000
@@ -95,8 +94,8 @@ func (e NotificationRequested) Validate() error {
 	if !ValidAppID(e.AppID) {
 		return fail("app_id must match %s", appIDPattern)
 	}
-	if len(e.UserIDs) == 0 || len(e.UserIDs) > MaxUserIDs {
-		return fail("user_ids must hold 1..%d entries", MaxUserIDs)
+	if len(e.UserIDs) == 0 {
+		return fail("user_ids must hold at least one entry")
 	}
 	seen := make(map[string]struct{}, len(e.UserIDs))
 	for _, id := range e.UserIDs {

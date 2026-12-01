@@ -64,7 +64,6 @@ func TestInvalidEventsAreRejectedByBothValidators(t *testing.T) {
 		"no users":           func(e *NotificationRequested) { e.UserIDs = nil },
 		"empty user":         func(e *NotificationRequested) { e.UserIDs = []string{""} },
 		"duplicate users":    func(e *NotificationRequested) { e.UserIDs = []string{"u", "u"} },
-		"too many users":     func(e *NotificationRequested) { e.UserIDs = manyUsers(MaxUserIDs + 1) },
 		"bad type":           func(e *NotificationRequested) { e.Type = "Has Space" },
 		"unknown channel":    func(e *NotificationRequested) { e.Channels = []Channel{"sms"} },
 		"unknown priority":   func(e *NotificationRequested) { e.Priority = "urgent" },
@@ -89,14 +88,6 @@ func TestInvalidEventsAreRejectedByBothValidators(t *testing.T) {
 			}
 		})
 	}
-}
-
-func manyUsers(n int) []string {
-	users := make([]string, n)
-	for i := range users {
-		users[i] = "u" + strings.Repeat("x", 3) + string(rune('a'+i%26)) + strings.Repeat("y", i/26)
-	}
-	return users
 }
 
 func TestValidateJSONRejectsUnknownFieldsAndGarbage(t *testing.T) {
