@@ -25,7 +25,7 @@ const (
 const BucketPresence = "presence"
 
 // BucketStreamTickets holds the single-use tickets a client redeems to open an
-// SSE stream. Key: hex SHA-256 of the ticket; value: a JSON object {app_id, user_id}; TTL
+// SSE stream. Key: hex SHA-256 of the ticket; value: a JSON object {app_id, user_id, topics?}; TTL
 // 30s. The gateway creates tickets (POST /m2m/v1/{app_id}/stream-tickets) and
 // deletes them on redemption.
 const BucketStreamTickets = "stream_tickets"
@@ -72,6 +72,11 @@ func RealtimeUserSubject(appID, userID string) string {
 
 // RealtimeBroadcastSubject reaches every connected session of an app: rt.<app>.broadcast.
 func RealtimeBroadcastSubject(appID string) string { return "rt." + appID + ".broadcast" }
+
+// RealtimeTopicSubject reaches every session whose stream ticket named the
+// topic: rt.<app>.topic.<topic>. The topic must satisfy ValidTopic (dots are
+// kept, so it is several subject tokens; there are no wildcards).
+func RealtimeTopicSubject(appID, topic string) string { return "rt." + appID + ".topic." + topic }
 
 // PresenceKey is the KV key of one SSE session: <app>.<user>.<session>.
 func PresenceKey(appID, userID, sessionID string) string {

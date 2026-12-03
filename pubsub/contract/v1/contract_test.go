@@ -2,6 +2,7 @@ package contract
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +71,26 @@ func TestInvalidEventsAreRejectedByBothValidators(t *testing.T) {
 		"long title":         func(e *NotificationRequested) { e.Title = strings.Repeat("x", MaxTitleLength+1) },
 		"long body":          func(e *NotificationRequested) { e.Body = strings.Repeat("x", MaxBodyLength+1) },
 		"missing occurredAt": func(e *NotificationRequested) { e.OccurredAt = time.Time{} },
+		"no users no topics": func(e *NotificationRequested) { e.UserIDs, e.Topics = nil, nil },
+		"topics with inbox":  func(e *NotificationRequested) { e.Topics = []string{"chat.vi"} },
+		"topics no channels": func(e *NotificationRequested) { e.Topics, e.Channels = []string{"chat.vi"}, nil },
+		"topics + push": func(e *NotificationRequested) {
+			e.Topics, e.Channels = []string{"chat.vi"}, []Channel{ChannelRealtime, ChannelPush}
+		},
+		"uppercase topic": func(e *NotificationRequested) { e.Topics, e.Channels = []string{"Chat"}, []Channel{ChannelRealtime} },
+		"wildcard topic":  func(e *NotificationRequested) { e.Topics, e.Channels = []string{"chat.*"}, []Channel{ChannelRealtime} },
+		"five token topic": func(e *NotificationRequested) {
+			e.Topics, e.Channels = []string{"a.b.c.d.e"}, []Channel{ChannelRealtime}
+		},
+		"duplicate topics": func(e *NotificationRequested) {
+			e.Topics, e.Channels = []string{"chat.vi", "chat.vi"}, []Channel{ChannelRealtime}
+		},
+		"too many topics": func(e *NotificationRequested) {
+			e.Channels = []Channel{ChannelRealtime}
+			for i := 0; i <= MaxTopicsPerEvent; i++ {
+				e.Topics = append(e.Topics, "t"+strconv.Itoa(i))
+			}
+		},
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -90,13 +111,50 @@ func TestInvalidEventsAreRejectedByBothValidators(t *testing.T) {
 	}
 }
 
+func TestTopicOnlyEventIsValid(t *testing.T) {
+	e := NotificationRequested{
+		EventID: "e", AppID: "a", Topics: []string{"chat.vi", "room-1"}, Type: "chat.message",
+		Channels: []Channel{ChannelRealtime}, OccurredAt: time.Now(),
+	}
+	if err := e.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateEventJSON(e); err != nil {
+		t.Fatal(err)
+	}
+	e.UserIDs = []string{"u1"} // users and topics together
+	data, err := e.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Decode(data); err != nil || len(got.Topics) != 2 {
+		t.Fatalf("round trip = %+v, %v", got, err)
+	}
+}
+
+func TestValidTopic(t *testing.T) {
+	for topic, want := range map[string]bool{
+		"chat": true, "chat.vi": true, "a.b.c.d": true, "a-b_c.9": true,
+		"": false, "Chat": false, "chat.": false, ".chat": false, "a..b": false,
+		"chat.*": false, "chat.>": false, "a.b.c.d.e": false, "-a": false,
+		strings.Repeat("x", 33): false, strings.Repeat("x", 32): true,
+	} {
+		if got := ValidTopic(topic); got != want {
+			t.Errorf("ValidTopic(%q) = %v, want %v", topic, got, want)
+		}
+	}
+}
+
 func TestValidateJSONRejectsUnknownFieldsAndGarbage(t *testing.T) {
 	for name, doc := range map[string]string{
-		"unknown field": `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t","occurred_at":"2026-01-01T00:00:00Z","extra":1}`,
-		"missing field": `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t"}`,
-		"bad time":      `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t","occurred_at":"yesterday"}`,
-		"not json":      `{`,
-		"not object":    `[]`,
+		"unknown field":           `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t","occurred_at":"2026-01-01T00:00:00Z","extra":1}`,
+		"topics without channels": `{"event_id":"e","app_id":"a","topics":["chat.vi"],"type":"t","occurred_at":"2026-01-01T00:00:00Z"}`,
+		"topics with inbox":       `{"event_id":"e","app_id":"a","topics":["chat.vi"],"channels":["inbox"],"type":"t","occurred_at":"2026-01-01T00:00:00Z"}`,
+		"no users no topics":      `{"event_id":"e","app_id":"a","type":"t","occurred_at":"2026-01-01T00:00:00Z"}`,
+		"missing field":           `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t"}`,
+		"bad time":                `{"event_id":"e","app_id":"a","user_ids":["u"],"type":"t","occurred_at":"yesterday"}`,
+		"not json":                `{`,
+		"not object":              `[]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := ValidateJSON([]byte(doc)); !errors.Is(err, ErrInvalidEvent) {
@@ -125,6 +183,7 @@ func TestSubjects(t *testing.T) {
 		DeliverEmailSubject("roorca"):                    "deliver.v1.roorca.email",
 		DLQSubject("roorca", DLQPush):                    "dlq.v1.roorca.push",
 		RealtimeBroadcastSubject("roorca"):               "rt.roorca.broadcast",
+		RealtimeTopicSubject("roorca", "chat.vi"):        "rt.roorca.topic.chat.vi",
 		RealtimeUserSubject("roorca", "u-1"):             "rt.roorca.user.u-1",
 		RealtimeUserSubject("roorca", "a.b>c*"):          "rt.roorca.user.a=2Eb=3Ec=2A",
 		PresenceKey("roorca", "u.1", "s 1"):              "roorca.u=2E1.s=201",
