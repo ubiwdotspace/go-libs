@@ -162,7 +162,9 @@ responses and personal data. Do not repeat the same error at every layer.
 
 `pubsub/contract/v1` is the wire contract of the shared notification service (the
 `NotificationRequested` event with its JSON Schema, NATS subjects, stream and consumer
-names, and the internal delivery, realtime and DLQ messages). `pubsub/producer` is the
+names, and the internal delivery, realtime and DLQ messages). An event targets `user_ids`,
+realtime `topics` (`ValidTopic`, `RealtimeTopicSubject`; topics need `channels: ["realtime"]`,
+at most 16 per event) or both. `pubsub/producer` is the
 SDK producer services embed: `Publisher` (JetStream publish with `Nats-Msg-Id`), the
 PostgreSQL `Outbox` (`DDL()` for your own migration, `Enqueue` in the business
 transaction) and the `Relay` that publishes pending rows. The pubsub service itself is a

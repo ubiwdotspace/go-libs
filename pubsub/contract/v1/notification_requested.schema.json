@@ -4,7 +4,21 @@
   "title": "NotificationRequested",
   "type": "object",
   "additionalProperties": false,
-  "required": ["event_id", "app_id", "user_ids", "type", "occurred_at"],
+  "required": ["event_id", "app_id", "type", "occurred_at"],
+  "anyOf": [{ "required": ["user_ids"] }, { "required": ["topics"] }],
+  "dependentSchemas": {
+    "topics": {
+      "properties": {
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "const": "realtime" }
+        }
+      },
+      "required": ["channels"]
+    }
+  },
   "properties": {
     "event_id": { "type": "string", "minLength": 1, "maxLength": 128 },
     "app_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
@@ -13,6 +27,16 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "topics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,31}(\\.[a-z0-9][a-z0-9_-]{0,31}){0,3}$"
+      }
     },
     "type": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$" },
     "data": { "type": ["object", "null"] },

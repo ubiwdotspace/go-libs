@@ -37,6 +37,8 @@ const (
 	MaxTitleLength  = 200
 	MaxBodyLength   = 4000
 	MaxPayloadBytes = 64 * 1024
+	// MaxTopicsPerEvent caps NotificationRequested.Topics.
+	MaxTopicsPerEvent = 16
 )
 
 // NotificationRequested asks the service to notify one or more users of one app.
@@ -49,8 +51,13 @@ type NotificationRequested struct {
 	EventID string `json:"event_id"`
 	// AppID is the tenant. It must equal the app token in the publish subject.
 	AppID string `json:"app_id"`
-	// UserIDs are opaque user identifiers within AppID.
-	UserIDs []string `json:"user_ids"`
+	// UserIDs are opaque user identifiers within AppID. Optional when Topics is set.
+	UserIDs []string `json:"user_ids,omitempty"`
+	// Topics are realtime topics (see ValidTopic) of AppID: the message is
+	// published once per topic to every SSE session whose ticket named it. Topics
+	// need Channels to be exactly ["realtime"] (no inbox rows, push or email).
+	// An event needs UserIDs, Topics or both.
+	Topics []string `json:"topics,omitempty"`
 	// Type is the application-defined notification type, e.g. "order.shipped".
 	// It selects templates and user preferences.
 	Type string `json:"type"`
@@ -76,7 +83,13 @@ var (
 	// appIDPattern keeps AppID safe to embed as a NATS subject token and KV key part.
 	appIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	typePattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,127}$`)
+	// topicPattern: 1..4 dot-separated tokens, no wildcards, so a topic is a
+	// literal NATS subject suffix.
+	topicPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}(\.[a-z0-9][a-z0-9_-]{0,31}){0,3}$`)
 )
+
+// ValidTopic reports whether topic is a legal realtime topic.
+func ValidTopic(topic string) bool { return topicPattern.MatchString(topic) }
 
 // ValidAppID reports whether id is a legal app_id.
 func ValidAppID(id string) bool { return appIDPattern.MatchString(id) }
@@ -94,8 +107,8 @@ func (e NotificationRequested) Validate() error {
 	if !ValidAppID(e.AppID) {
 		return fail("app_id must match %s", appIDPattern)
 	}
-	if len(e.UserIDs) == 0 {
-		return fail("user_ids must hold at least one entry")
+	if len(e.UserIDs) == 0 && len(e.Topics) == 0 {
+		return fail("user_ids or topics must hold at least one entry")
 	}
 	seen := make(map[string]struct{}, len(e.UserIDs))
 	for _, id := range e.UserIDs {
@@ -106,6 +119,22 @@ func (e NotificationRequested) Validate() error {
 			return fail("user_ids contains duplicate %q", id)
 		}
 		seen[id] = struct{}{}
+	}
+	if len(e.Topics) > MaxTopicsPerEvent {
+		return fail("topics holds at most %d entries", MaxTopicsPerEvent)
+	}
+	seenTopics := make(map[string]struct{}, len(e.Topics))
+	for _, topic := range e.Topics {
+		if !ValidTopic(topic) {
+			return fail("topics entry %q must match %s", topic, topicPattern)
+		}
+		if _, dup := seenTopics[topic]; dup {
+			return fail("topics contains duplicate %q", topic)
+		}
+		seenTopics[topic] = struct{}{}
+	}
+	if len(e.Topics) > 0 && (len(e.Channels) != 1 || e.Channels[0] != ChannelRealtime) {
+		return fail(`topics require channels to be exactly ["realtime"]`)
 	}
 	if !typePattern.MatchString(e.Type) {
 		return fail("type must match %s", typePattern)
